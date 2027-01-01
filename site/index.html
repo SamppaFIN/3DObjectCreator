@@ -23,8 +23,8 @@
   <form role="tabpanel" id="p-luo" aria-labelledby="t-luo">
     <h1>Tee tuotteesta 3D-malli</h1>
     <div class="f"><label for="file">Kuvat tuotteesta</label>
-      <div id="drop"><div id="thumbs"></div><label for="file" class="btn" id="pick">Lisää kuvia</label><input id="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
-      <p class="note" id="drophint">Voit myös vetää kuvat tähän. Edestä, sivulta ja takaa otetut kuvat tarkentavat mallia.</p></div></div>
+      <div id="drop"><div id="thumbs"></div><label for="file" class="btn" id="pick">Lisää kuvia</label><input id="file" type="file" accept="image/*" multiple>
+      <p id="picst" role="status"></p><p class="note" id="drophint"><span class="mouse">Voit myös vetää kuvat tähän. </span>Edestä, sivulta ja takaa otetut kuvat tarkentavat mallia.</p></div></div>
     <div class="f"><label for="ask">Mitä mallinnetaan?</label><textarea id="ask" rows="4" placeholder="Esimerkiksi: sininen keraaminen muki, pohjan reuna on lasittamaton. Jätä lautanen pois."></textarea></div>
     <div class="f"><label for="high">Oikea korkeus senttimetreinä <span class="note">(jos tiedossa)</span></label><input id="high" inputmode="decimal" autocomplete="off" class="short"></div>
     <div class="f"><label id="ql">Tarkkuus</label><div class="seg wide" id="quality" role="group" aria-labelledby="ql"><button type="button" data-q="0">Nopea</button><button type="button" data-q="1">Tarkka</button><button type="button" data-q="2">Paras</button></div><p class="note" id="qnote"></p></div>

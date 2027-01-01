@@ -15,6 +15,7 @@ const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth(
 const outside = !window.claude?.use, offer = async ({ filename, data }) => { const a = document.createElement('a'), b = data instanceof Blob ? data : new Blob([data]); a.href = URL.createObjectURL(b); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
 const samp = use('sample'), loads = outside ? Promise.resolve({ save: offer }) : use('downloads'), depot = use('assets');
 const ONLY = 'Claude ei ole käytettävissä tässä näkymässä. Avaa sivu claude.ai:ssa kirjautuneena.';
+if (outside) { $('file').disabled = true; $('pick').classList.add('off'); $('drophint').textContent = 'Omista kuvista voi tehdä malleja vain claude.ai:ssa. Tämä on esittelyversio.'; }
 if (outside) $('usage').textContent = 'Tämä on esittelyversio: voit katsella ja muokata esimerkkiä. Uuden mallin luominen toimii vain claude.ai:ssa, koska se käyttää Claude-tilausta.';
 const store = (async () => { const [db, user] = await Promise.all([use('db'), use('user')]), uid = await user?.id(); return db && uid ? db.collection('data/users/' + uid) : null; })().catch(() => null);
 const WHY = { not_granted: 'Sivulla ei ole lupaa käyttää Claudea. Lataa sivu uudelleen ja salli käyttö.', sampling_disabled: 'Claude ei ole käytettävissä tällä tilillä.', rate_limited: 'Käyttöraja tuli vastaan. Odota hetki ja yritä uudelleen.', session_expired: 'Kirjaudu Claudeen uudelleen.', refused: 'Claude ei käsitellyt näitä kuvia tai pyyntöä. Muuta pyyntöä ja yritä uudelleen.', invalid_json: 'Vastaus jäi kesken. Yritä uudelleen.', image_rejected: 'Jokin kuvista ei kelpaa. Kokeile toista kuvaa.', images_unavailable: 'Kuvia ei voi lähettää Claudelle tässä näkymässä. Avaa sivu claude.ai:ssa.', cancelled: 'Keskeytetty.' };
@@ -44,15 +45,29 @@ function adopt({ recipe, warnings = [] }, keep = true) {
 const facts = () => { const z = size.size, t = S.recipe.size_cm; return `size ${z.x.toFixed(1)} × ${z.y.toFixed(1)} × ${z.z.toFixed(1)} cm (w × h × d)${t.h ? `, intended ${t.w} × ${t.h} × ${t.d}` : ''}; ${Math.round(size.tris)} triangles.${size.floating.length ? ` These parts touch nothing and float: ${size.floating.join(', ')}.` : ''}${S.warnings.length ? ' Problems: ' + S.warnings.join('; ') : ''}`; };
 
 /* ---------- Kuvat ---------- */
+// Kuvien enimmäismäärä tarkentuu, kun Claude-yhteys on auki. Kuvan avaaminen ei odota sitä.
+let room = 6; samp.then(s => s?.limits()).then(l => { if (l?.images?.maxCount) room = Math.max(1, l.images.maxCount - 2); }).catch(() => {});
+const isHeic = d => /^ftyp(hei[cxms]|hev[cxms]|mif1|msf1)/.test(String.fromCharCode(...new Uint8Array(d, 0, Math.min(12, d.byteLength))).slice(4));
+// Avaa kuvan ensin img-elementillä, joka toimii laajimmin puhelimissa (myös HEIC Safarissa) ja kääntää kuvan oikein päin.
+async function decode(data, type) {
+  const file = new Blob([data], { type: type || 'image/jpeg' }), url = URL.createObjectURL(file);
+  const draw = (src, w, h) => { if (!w || !h) throw new Error('tyhjä kuva'); const k = Math.min(1, 1568 / Math.max(w, h)), c = el('canvas', { width: Math.round(w * k), height: Math.round(h * k) }), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height); return { canvas: c, url: c.toDataURL('image/jpeg', 0.88) }; };
+  try { const i = new Image(); await new Promise((ok, no) => { i.onload = ok; i.onerror = no; i.src = url; }); return draw(i, i.naturalWidth, i.naturalHeight); }
+  catch { const b = await createImageBitmap(file); try { return draw(b, b.width, b.height); } finally { b.close(); } }
+  finally { URL.revokeObjectURL(url); }
+}
 async function addPhotos(files) {
-  if (outside) return tell('stat', ONLY, true);
-  const say = (m, bad) => tell('stat', m, bad), max = (await (await samp)?.limits().catch(() => null))?.images?.maxCount ?? 8, room = Math.max(1, max - 2); say('');
-  for (const f of files) {
-    if (S.photos.filter(p => !p.ex).length >= room) { say(`Kuvia voi olla enintään ${room}.`, true); break; }
-    try { const b = await createImageBitmap(f, { imageOrientation: 'from-image' }), k = Math.min(1, 1568 / Math.max(b.width, b.height)), c = el('canvas', { width: Math.round(b.width * k), height: Math.round(b.height * k) }), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height); b.close(); if (S.example) fresh(); S.photos.push({ canvas: c, url: c.toDataURL('image/jpeg', 0.88) }); }
-    catch { say(`Kuvaa ${f.name || ''} ei voitu avata. Tallenna se JPG- tai PNG-muotoon.`, true); }
+  if (outside || !files.length) return;
+  const say = (m, bad) => tell('picst', m, bad), bad = [], reads = files.map(f => f.arrayBuffer().catch(() => null)); // luetaan heti, ennen kuin valinta tyhjennetään
+  say(files.length > 1 ? 'Avataan kuvia…' : 'Avataan kuvaa…');
+  for (const [i, f] of files.entries()) {
+    if (S.photos.filter(p => !p.ex).length >= room) { bad.push(`Kuvia voi olla enintään ${room}.`); break; }
+    const data = await reads[i], name = f.name ? `Kuvaa ${f.name}` : 'Kuvaa';
+    if (!data?.byteLength) { bad.push(`${name} ei voitu lukea. Jos se on pilvessä, lataa se ensin puhelimeen.`); continue; }
+    try { const p = await decode(data, f.type); if (S.example) fresh(); S.photos.push(p); thumbs(); }
+    catch { bad.push(isHeic(data) ? `${name} ei voitu avata, koska selain ei tue HEIC-kuvia. Ota kuvasta kuvakaappaus ja valitse se.` : `${name} ei voitu avata. Kokeile JPG- tai PNG-kuvaa.`); }
   }
-  thumbs();
+  thumbs(); say(bad.join(' '), true);
 }
 const loadPhoto = async (src, asset) => { const i = new Image(); i.src = src; await i.decode(); const c = el('canvas', { width: i.naturalWidth, height: i.naturalHeight }); c.getContext('2d').drawImage(i, 0, 0); return { canvas: c, url: c.toDataURL('image/jpeg', 0.88), asset }; };
 function thumbs() {
@@ -71,8 +86,11 @@ async function beside() {
 }
 
 /* ---------- Claude ---------- */
-const tell = (id, m, bad) => { $(id).textContent = m; $(id).className = bad ? 'err' : ''; };
+// Puhelimella näkymä ja lomake ovat allekkain: virhe tuodaan näkyviin, ja työn alkaessa palataan mallin luo.
+const narrow = matchMedia('(max-width:860px)');
+const tell = (id, m, bad) => { $(id).textContent = m; $(id).className = bad ? 'err' : ''; if (m && bad && narrow.matches) $(id).scrollIntoView({ block: 'center' }); };
 function begin(title) {
+  if (narrow.matches) { document.activeElement?.blur(); scrollTo({ top: 0, behavior: 'smooth' }); }
   const ctl = new AbortController(), t0 = Date.now(); busy = { ctl, title, sub: 'Claude tutkii kuvia' };
   const tick = () => { const s = Math.round((Date.now() - t0) / 1000); $('workt').textContent = busy.title; $('works').textContent = `${busy.sub}, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }; tick(); busy.timer = setInterval(tick, 500); $('work').hidden = false;
   for (const i of ['run', 'editgo', 'fix', 'undo', 'redo']) $(i).disabled = true; $('stop').hidden = $('stop2').hidden = false; return ctl;
