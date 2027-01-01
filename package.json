@@ -1,0 +1,12 @@
+{
+  "name": "3dobjectcreator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8080 --directory site",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "three": "0.188.0"
+  }
+}

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="fi"><head><meta charset="utf-8">
+<title>Kuvasta 3D-malliksi</title>
+<meta name="claude:search" content="Työkalu, joka tekee tuotteen valokuvista ja sanallisesta pyynnöstä 3D-mallin verkkokauppaan. Kuvat lisätään sivulle, Claude mallintaa esineen osa kerrallaan ja vertaa tulosta kuviin. Mallia voi muuttaa sanallisesti tai säätää värejä ja osia itse, ja valmiin mallin saa GLB-tiedostona, tuotekuvana ja tuotetietoina. Iso 3D-näyttämö, jonka taivas ottaa värinsä tuotteesta. Muita nimiä: image to 3D, photo to GLB, 3D-generaattori, tuotemallinnus.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wdth,wght@25..151,400..900&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head><body>
+<claude-header id="head"><b>Kuvasta 3D-malliksi</b><span class="gap"></span><button id="undo" disabled>Kumoa</button><button id="redo" disabled>Tee uudelleen</button></claude-header>
+<main>
+<section id="stage" aria-label="3D-näkymä">
+  <div id="bigname" aria-hidden="true"></div>
+  <canvas id="view" role="img" aria-label="3D-malli. Käännä vetämällä."></canvas>
+  <figure id="photo" hidden><img id="photoimg" alt="Valokuva, josta malli tehtiin"><figcaption id="photocap"></figcaption></figure>
+  <div id="work" hidden><b id="workt"></b><span id="works"></span></div>
+  <p id="facts"></p>
+  <div id="tools"><div class="seg" role="group" aria-label="Kuvakulma"><button data-v="0,8">Edestä</button><button data-v="90,8">Sivulta</button><button data-v="180,8">Takaa</button><button data-v="0,86">Ylhäältä</button></div><div class="seg"><button id="night" aria-pressed="false">Yövalo</button><button id="cmp" aria-pressed="false" hidden>Vertaa kuvaan</button></div></div>
+</section>
+<aside>
+  <div role="tablist" aria-label="Vaiheet"><button role="tab" id="t-luo" aria-controls="p-luo" aria-selected="true">Luo</button><button role="tab" id="t-muokkaa" aria-controls="p-muokkaa" aria-selected="false" tabindex="-1">Muokkaa</button><button role="tab" id="t-kauppaan" aria-controls="p-kauppaan" aria-selected="false" tabindex="-1">Kauppaan</button><button role="tab" id="t-omat" aria-controls="p-omat" aria-selected="false" tabindex="-1">Omat mallit</button></div>
+
+  <form role="tabpanel" id="p-luo" aria-labelledby="t-luo">
+    <h1>Tee tuotteesta 3D-malli</h1>
+    <div class="f"><label for="file">Kuvat tuotteesta</label>
+      <div id="drop"><div id="thumbs"></div><label for="file" class="btn" id="pick">Lisää kuvia</label><input id="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
+      <p class="note" id="drophint">Voit myös vetää kuvat tähän. Edestä, sivulta ja takaa otetut kuvat tarkentavat mallia.</p></div></div>
+    <div class="f"><label for="ask">Mitä mallinnetaan?</label><textarea id="ask" rows="4" placeholder="Esimerkiksi: sininen keraaminen muki, pohjan reuna on lasittamaton. Jätä lautanen pois."></textarea></div>
+    <div class="f"><label for="high">Oikea korkeus senttimetreinä <span class="note">(jos tiedossa)</span></label><input id="high" inputmode="decimal" autocomplete="off" class="short"></div>
+    <div class="f"><label id="ql">Tarkkuus</label><div class="seg wide" id="quality" role="group" aria-labelledby="ql"><button type="button" data-q="0">Nopea</button><button type="button" data-q="1">Tarkka</button><button type="button" data-q="2">Paras</button></div><p class="note" id="qnote"></p></div>
+    <div class="row"><button class="go" id="run">Tee 3D-malli</button><button type="button" id="stop" hidden>Keskeytä</button></div>
+    <p id="stat" role="status"></p>
+    <p class="note" id="usage">Mallintaminen käyttää omaa Claude-käyttöäsi.</p>
+  </form>
+
+  <div role="tabpanel" id="p-muokkaa" aria-labelledby="t-muokkaa" hidden>
+    <form id="editf"><h2>Muuta sanomalla</h2>
+      <div class="f"><label for="edit">Mitä muutetaan?</label><textarea id="edit" rows="3" placeholder="Esimerkiksi: tee kahvasta paksumpi ja kannesta tammea"></textarea></div>
+      <p id="chip" hidden><span id="chipt"></span><button type="button" id="unpick">Poista valinta</button></p>
+      <div class="row"><button class="go" id="editgo">Tee muutos</button><button type="button" id="fix">Vertaa kuviin ja korjaa</button><button type="button" id="stop2" hidden>Keskeytä</button></div>
+      <p id="stat2" role="status"></p><ul id="log"></ul></form>
+    <section><h2>Osat</h2><p class="note">Napauta osaa luettelossa tai mallissa, niin muutospyyntö koskee sitä.</p><div id="parts"></div></section>
+    <section><h2>Pinnat</h2><div id="mats"></div></section>
+    <section><h2>Koko</h2><div class="row"><label for="tall">Korkeus</label><input id="tall" inputmode="decimal" autocomplete="off" class="short"><span>cm</span><button type="button" id="tallgo">Muuta koko</button></div></section>
+    <section id="guess" hidden><h2>Mitä Claude arvasi</h2><ul id="guesses"></ul></section>
+  </div>
+
+  <div role="tabpanel" id="p-kauppaan" aria-labelledby="t-kauppaan" hidden>
+    <h2>Vie WebShopiin</h2>
+    <p>Paketissa ovat 3D-malli, tuotekuva ja tuotetiedot. Pura se WebShop-repon juureen ja lisää tuotetiedot tiedostoon <code>src/data/products.ts</code>.</p>
+    <div class="row"><button class="go" id="pack">Lataa kauppapaketti</button><button type="button" id="copyseed">Kopioi tuotetiedot</button></div>
+    <p id="stat3" role="status"></p>
+    <div class="grid2"><div class="f"><label for="k-name">Nimi</label><input id="k-name"></div><div class="f"><label for="k-kind">Tuotelaji</label><input id="k-kind"></div>
+      <div class="f"><label for="k-price">Hinta, €</label><input id="k-price" inputmode="decimal"></div><div class="f"><label for="k-stock">Varastossa, kpl</label><input id="k-stock" inputmode="numeric"></div>
+      <div class="f"><label for="k-cat">Kategoria</label><select id="k-cat"></select></div><div class="f"><label for="k-aura">Taustan väri</label><input id="k-aura" type="color"></div></div>
+    <div class="f"><label for="k-id">Tunnus</label><input id="k-id" autocomplete="off" spellcheck="false"></div>
+    <div class="f"><label for="k-desc">Kuvaus</label><textarea id="k-desc" rows="5"></textarea></div>
+    <div class="f"><label for="k-tags">Hakusanat pilkuilla erotettuna</label><textarea id="k-tags" rows="2"></textarea></div>
+    <div class="f"><label for="k-specs">Tiedot, yksi rivillä muodossa Materiaali: tammi</label><textarea id="k-specs" rows="4"></textarea></div>
+    <h2>Muut tiedostot</h2>
+    <p class="note">Oikean kokoinen malli sopii esimerkiksi lisättyyn todellisuuteen. STL on 3D-tulostukseen.</p>
+    <div class="row"><button type="button" id="real">GLB oikeassa koossa</button><button type="button" id="stl">STL</button><button type="button" id="pic">Tuotekuva</button></div>
+  </div>
+
+  <div role="tabpanel" id="p-omat" aria-labelledby="t-omat" hidden><h2>Omat mallit</h2><p class="note" id="libnote">Ladataan malleja…</p><div id="lib"></div></div>
+</aside>
+</main>
+<script type="module" src="app.js"></script>
+</body></html>
